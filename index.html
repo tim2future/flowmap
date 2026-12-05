@@ -7,26 +7,31 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="FlowMap" />
   <meta name="theme-color" content="#0f172a" />
-  <title>FlowMap Live — 免費即時導航</title>
+  <title>FlowMap Live v3 — 即時路況動態導航</title>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <style>
     :root {
-      --glass-bg: rgba(255, 255, 255, 0.86);
-      --glass-border: rgba(255, 255, 255, 0.55);
+      --glass-bg: rgba(255, 255, 255, 0.90);
+      --glass-border: rgba(255, 255, 255, 0.65);
       --text-primary: #0f172a;
       --text-secondary: #475569;
+      --card-sub-bg: rgba(148, 163, 184, 0.14);
       --accent: #007aff;
-      --accent-green: #22c55e;
+      --accent-green: #16a34a;
+      --accent-orange: #ea580c;
       --danger: #ef4444;
       --shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
       --card-radius: 22px;
     }
     body.dark {
-      --glass-bg: rgba(24, 24, 27, 0.86);
+      --glass-bg: rgba(24, 24, 27, 0.90);
       --glass-border: rgba(255, 255, 255, 0.12);
       --text-primary: #f8fafc;
       --text-secondary: #94a3b8;
+      --card-sub-bg: rgba(255, 255, 255, 0.08);
+      --accent-green: #22c55e;
+      --accent-orange: #fb923c;
       --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -54,7 +59,7 @@
       left: 12px; right: 12px;
       z-index: 30;
       border-radius: var(--card-radius);
-      background: rgba(15, 23, 42, 0.92);
+      background: rgba(15, 23, 42, 0.94);
       color: #fff;
       padding: 14px 16px;
       display: none;
@@ -74,7 +79,36 @@
     .turn-dist { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; }
     .turn-text { font-size: 15px; color: #cbd5e1; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* Top Search Bar (when not navigating) */
+    /* Faster Route Traffic Alert Banner */
+    #faster-route-banner {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 12px) + 102px);
+      left: 12px; right: 12px;
+      z-index: 35;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #15803d, #16a34a);
+      color: #fff;
+      padding: 14px 16px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 14px 36px rgba(22, 163, 74, 0.4);
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    #faster-route-banner.active { display: flex; }
+    .fr-title { font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: space-between; }
+    .fr-sub { font-size: 13px; color: rgba(255,255,255,0.92); }
+    .fr-btns { display: flex; gap: 8px; }
+    .fr-btn-accept {
+      flex: 1; border: none; border-radius: 12px; padding: 10px;
+      background: #fff; color: #15803d; font-size: 14px; font-weight: 800; cursor: pointer;
+    }
+    .fr-btn-dismiss {
+      border: 1px solid rgba(255,255,255,0.45); border-radius: 12px; padding: 10px 14px;
+      background: rgba(0,0,0,0.18); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+
+    /* Top Search Bar */
     #search-bar-wrap {
       position: fixed;
       top: calc(env(safe-area-inset-top, 12px) + 10px);
@@ -153,17 +187,76 @@
       bottom: calc(env(safe-area-inset-bottom, 12px) + 10px);
       z-index: 25;
       border-radius: var(--card-radius);
-      padding: 16px;
+      padding: 15px;
       display: none;
     }
     #bottom-sheet.active { display: block; }
     .sheet-header {
-      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
     }
+    .eta-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
     .eta-big { font-size: 26px; font-weight: 800; color: var(--accent-green); line-height: 1.1; }
+    .eta-big.moderate { color: var(--accent-orange); }
+    .eta-big.heavy { color: var(--danger); }
+    .traffic-pill {
+      font-size: 11px; font-weight: 700;
+      padding: 3px 8px; border-radius: 999px;
+      background: rgba(22, 163, 74, 0.15); color: var(--accent-green);
+    }
+    .traffic-pill.moderate { background: rgba(234, 88, 12, 0.15); color: var(--accent-orange); }
+    .traffic-pill.heavy { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
     .eta-sub { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
     .dest-name { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
-    .btn-row { display: flex; gap: 10px; margin-top: 14px; }
+    .live-badge {
+      font-size: 10px; font-weight: 700; color: var(--text-secondary);
+      display: inline-flex; align-items: center; gap: 4px; margin-top: 2px;
+    }
+    .live-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: #22c55e;
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    /* Multi-Route Selector Cards */
+    #route-options {
+      display: none;
+      gap: 8px;
+      margin-top: 12px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      -webkit-overflow-scrolling: touch;
+    }
+    #route-options.active { display: flex; }
+    .route-card {
+      flex: 1 0 116px;
+      min-width: 116px;
+      padding: 10px 11px;
+      border-radius: 14px;
+      background: var(--card-sub-bg);
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .route-card.selected {
+      border-color: var(--accent);
+      background: rgba(0, 122, 255, 0.12);
+    }
+    .rc-tag {
+      font-size: 11px; font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 3px;
+      white-space: nowrap;
+    }
+    .rc-time { font-size: 17px; font-weight: 800; line-height: 1.15; }
+    .rc-meta {
+      font-size: 11px; color: var(--text-secondary);
+      margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .btn-row { display: flex; gap: 10px; margin-top: 12px; }
     .btn-primary {
       flex: 1; border: none; border-radius: 14px; padding: 13px 16px;
       background: var(--accent); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
@@ -174,7 +267,7 @@
     }
     .btn-ghost {
       border: none; border-radius: 14px; padding: 13px 16px;
-      background: rgba(148, 163, 184, 0.2); color: var(--text-primary);
+      background: rgba(148, 163, 184, 0.22); color: var(--text-primary);
       font-size: 15px; font-weight: 600; cursor: pointer;
     }
 
@@ -182,7 +275,7 @@
     #speed-badge {
       position: fixed;
       left: 12px;
-      bottom: calc(env(safe-area-inset-bottom, 12px) + 132px);
+      bottom: calc(env(safe-area-inset-bottom, 12px) + 158px);
       z-index: 20;
       width: 58px; height: 58px; border-radius: 18px;
       display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -205,9 +298,10 @@
     .modal-card p { margin: 0 0 12px 0; font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
     .modal-card input {
       width: 100%; padding: 12px; border-radius: 12px;
-      border: 1px solid rgba(148,163,184,0.4); background: rgba(255,255,255,0.6);
+      border: 1px solid rgba(148,163,184,0.4); background: rgba(255,255,255,0.65);
       font-size: 14px; margin-bottom: 12px; color: #0f172a;
     }
+    .ver-tag { font-size: 11px; color: var(--text-secondary); margin-top: 10px; text-align: center; }
 
     /* User GPS Marker */
     .gps-puck {
@@ -219,9 +313,9 @@
     /* Toast */
     #toast {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      z-index: 60; background: rgba(15, 23, 42, 0.9); color: #fff;
+      z-index: 60; background: rgba(15, 23, 42, 0.92); color: #fff;
       padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600;
-      display: none; text-align: center; max-width: 80vw;
+      display: none; text-align: center; max-width: 82vw;
     }
   </style>
 </head>
@@ -234,6 +328,19 @@
     <div class="turn-info">
       <div class="turn-dist" id="turn-dist">-- 公尺</div>
       <div class="turn-text" id="turn-text">正在計算路線...</div>
+    </div>
+  </div>
+
+  <!-- Dynamic Traffic Faster Route Alert -->
+  <div id="faster-route-banner">
+    <div class="fr-title">
+      <span id="fr-title-text">⚡ 發現更快路線（省 3 分鐘）</span>
+      <span id="fr-countdown" style="font-size:13px;opacity:0.9;">10s</span>
+    </div>
+    <div class="fr-sub" id="fr-sub-text">前方路況壅塞，建議改走替代道路</div>
+    <div class="fr-btns">
+      <button class="fr-btn-dismiss" id="btn-keep-route">維持原路</button>
+      <button class="fr-btn-accept" id="btn-switch-route">立即切換</button>
     </div>
   </div>
 
@@ -274,17 +381,27 @@
   <!-- Bottom Sheet -->
   <div id="bottom-sheet" class="glass">
     <div class="sheet-header">
-      <div>
+      <div style="flex:1;min-width:0;">
         <div class="dest-name" id="sheet-dest">目的地</div>
-        <div class="eta-big" id="sheet-eta">-- 分鐘</div>
+        <div class="eta-row">
+          <div class="eta-big" id="sheet-eta">-- 分鐘</div>
+          <span class="traffic-pill" id="traffic-pill" style="display:none;">順暢</span>
+        </div>
         <div class="eta-sub" id="sheet-meta">-- 公里 · 預計 --:-- 抵達</div>
+        <div class="live-badge" id="live-badge" style="display:none;">
+          <span class="live-dot"></span>
+          <span id="live-status-text">即時路況監控中</span>
+        </div>
       </div>
     </div>
+    <!-- Multi-route comparison strip -->
+    <div id="route-options"></div>
     <div class="btn-row" id="preview-actions">
       <button class="btn-ghost" id="btn-cancel">取消</button>
       <button class="btn-primary" id="btn-start-nav">開始導航</button>
     </div>
     <div class="btn-row" id="nav-actions" style="display:none;">
+      <button class="btn-ghost" id="btn-check-traffic" style="padding:13px 12px;font-size:14px;">🔄 檢查路況</button>
       <button class="btn-danger" id="btn-end-nav">結束導航</button>
     </div>
   </div>
@@ -292,22 +409,23 @@
   <!-- TomTom API Key Modal -->
   <div id="key-modal">
     <div class="modal-card glass">
-      <h3>開啟免費即時路況色彩</h3>
+      <h3>開啟免費即時路況與動態改道</h3>
       <p>
-        前往 <b>developer.tomtom.com</b> 免費註冊（免綁卡，每日免費 2,500 次），複製您的 API Key 貼在下方，即可在地圖上疊加綠／橘／紅即時路況。
+        前往 <b>my.tomtom.com</b> 複製您的 API Key 貼在下方，即可啟用綠／橘／紅即時路況圖層、<b>即時路況預計抵達時間</b>與<b>塞車自動改道</b>功能。
       </p>
       <input id="tomtom-key-input" type="text" placeholder="貼上 TomTom API Key" />
       <div class="btn-row" style="margin-top:0;">
         <button class="btn-ghost" id="btn-close-key">關閉</button>
         <button class="btn-primary" id="btn-save-key">儲存並啟用</button>
       </div>
+      <div class="ver-tag">FlowMap Live v3.0（即時 ETA・塞車動態改道・繁中底圖）</div>
     </div>
   </div>
 
   <div id="toast"></div>
 
   <script>
-    // --- State ---
+    // --- Core State ---
     let map;
     let userPos = null; // [lng, lat]
     let userHeading = 0;
@@ -315,9 +433,30 @@
     let destPos = null; // [lng, lat]
     let destName = '';
     let destMarker = null;
+
+    // Multi-route state (Unified RouteObject format)
+    let allRoutes = [];
+    let selectedRouteIdx = 0;
     let currentRoute = null;
+    let routeCumDist = []; // Cumulative distance along currentRoute.geometry.coordinates
     let routeSteps = [];
     let currentStepIdx = 0;
+
+    // Live ETA state
+    let remainingMeters = 0;
+    let remainingSeconds = 0;
+    let currentTrafficDelay = 0;
+    let lastLiveTrafficSync = 0;
+    let etaClockTimer = null;
+    let trafficMonitorTimer = null;
+
+    // Dynamic traffic reroute proposal
+    let proposedRoute = null;
+    let proposalTimer = null;
+    let proposalCountdown = 10;
+    let dismissedUntil = 0;
+
+    // Navigation & Off-route state
     let isNavigating = false;
     let is3D = false;
     let voiceEnabled = true;
@@ -325,12 +464,16 @@
     let followUser = true;
     let wakeLock = null;
     let lastSpokenStep = -1;
+    let isRerouting = false;
+    let lastRerouteTime = 0;
+    let offRouteCount = 0;
+
     let tomtomKey = localStorage.getItem('flowmap_tomtom_key') || '';
 
     const LIGHT_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
     const DARK_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 
-    // --- Toast Helper ---
+    // --- Toast & Speech ---
     function showToast(msg, ms = 2400) {
       const el = document.getElementById('toast');
       el.textContent = msg;
@@ -339,7 +482,6 @@
       el._t = setTimeout(() => { el.style.display = 'none'; }, ms);
     }
 
-    // --- Speech Helper (Traditional Chinese) ---
     function speak(text) {
       if (!voiceEnabled || !('speechSynthesis' in window)) return;
       try {
@@ -351,29 +493,75 @@
       } catch (e) {}
     }
 
-    // --- Initialize Map ---
+    // --- Traditional Chinese Vector Map Labels ---
+    function applyChineseLabels() {
+      if (!map) return;
+      const style = map.getStyle();
+      if (!style || !style.layers) return;
+
+      const zhExpr = [
+        'coalesce',
+        ['get', 'name:zh-Hant'],
+        ['get', 'name:zh-TW'],
+        ['get', 'name:zh'],
+        ['get', 'name:nonlatin'],
+        ['get', 'name']
+      ];
+
+      style.layers.forEach(layer => {
+        if (layer.type !== 'symbol') return;
+        const tf = layer.layout && layer.layout['text-field'];
+        if (!tf) return;
+        const tfStr = JSON.stringify(tf);
+        if (tfStr.includes('name') && !tfStr.includes('"ref"')) {
+          try {
+            map.setLayoutProperty(layer.id, 'text-field', zhExpr);
+          } catch (e) {}
+        }
+      });
+    }
+
+    function getFirstSymbolLayerId() {
+      const layers = map.getStyle()?.layers || [];
+      for (const l of layers) {
+        if (l.type === 'symbol') return l.id;
+      }
+      return undefined;
+    }
+
+    // --- Map Initialization ---
     function initMap() {
       map = new maplibregl.Map({
         container: 'map',
         style: LIGHT_STYLE,
-        center: [120.6736, 24.1477], // Default: Taichung
+        center: [120.6736, 24.1477],
         zoom: 13,
         pitch: 0,
         attributionControl: false
       });
 
       map.on('load', () => {
+        applyChineseLabels();
         setupLayers();
         if (tomtomKey) addTrafficLayer();
+        renderRoutesOnMap();
       });
 
       map.on('dragstart', () => {
         if (isNavigating) followUser = false;
       });
 
-      // Tap map to set destination when not navigating
-      map.on('click', (e) => {
+      map.on('click', 'alt-routes-line', (e) => {
         if (isNavigating) return;
+        const idx = e.features?.[0]?.properties?.routeIndex;
+        if (typeof idx === 'number') {
+          e.originalEvent._routeClicked = true;
+          selectRoute(idx);
+        }
+      });
+
+      map.on('click', (e) => {
+        if (isNavigating || e.originalEvent._routeClicked) return;
         const { lng, lat } = e.lngLat;
         setDestination([lng, lat], `自訂地點 (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
       });
@@ -382,6 +570,53 @@
     }
 
     function setupLayers() {
+      const beforeSymbol = getFirstSymbolLayerId();
+
+      // Alternative routes
+      if (!map.getSource('alt-routes')) {
+        map.addSource('alt-routes', {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] }
+        });
+        map.addLayer({
+          id: 'alt-routes-casing',
+          type: 'line',
+          source: 'alt-routes',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#475569', 'line-width': 9, 'line-opacity': 0.55 }
+        }, beforeSymbol);
+        map.addLayer({
+          id: 'alt-routes-line',
+          type: 'line',
+          source: 'alt-routes',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#cbd5e1', 'line-width': 5.5, 'line-opacity': 0.85 }
+        }, beforeSymbol);
+      }
+
+      // Proposed faster bypass route (bright green highlight)
+      if (!map.getSource('proposed-route')) {
+        map.addSource('proposed-route', {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] }
+        });
+        map.addLayer({
+          id: 'proposed-route-casing',
+          type: 'line',
+          source: 'proposed-route',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#14532d', 'line-width': 11, 'line-opacity': 0.85 }
+        }, beforeSymbol);
+        map.addLayer({
+          id: 'proposed-route-line',
+          type: 'line',
+          source: 'proposed-route',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#22c55e', 'line-width': 6.5, 'line-opacity': 0.95 }
+        }, beforeSymbol);
+      }
+
+      // Active selected route
       if (!map.getSource('route')) {
         map.addSource('route', {
           type: 'geojson',
@@ -392,18 +627,15 @@
           type: 'line',
           source: 'route',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#1d4ed8', 'line-width': 11, 'line-opacity': 0.85 }
-        });
+          paint: { 'line-color': '#1d4ed8', 'line-width': 11, 'line-opacity': 0.88 }
+        }, beforeSymbol);
         map.addLayer({
           id: 'route-line',
           type: 'line',
           source: 'route',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#38bdf8', 'line-width': 6.5, 'line-opacity': 0.95 }
-        });
-      }
-      if (currentRoute) {
-        map.getSource('route').setData(currentRoute.geometry);
+          paint: { 'line-color': '#38bdf8', 'line-width': 6.5, 'line-opacity': 0.96 }
+        }, beforeSymbol);
       }
     }
 
@@ -419,12 +651,13 @@
         ],
         tileSize: 256
       });
+      const beforeId = map.getLayer('alt-routes-casing') ? 'alt-routes-casing' : getFirstSymbolLayerId();
       map.addLayer({
         id: 'tomtom-traffic',
         type: 'raster',
         source: 'tomtom-traffic',
         paint: { 'raster-opacity': 0.85 }
-      }, map.getLayer('route-casing') ? 'route-casing' : undefined);
+      }, beforeId);
 
       document.getElementById('traffic-legend').classList.add('active');
       document.getElementById('btn-key').classList.add('on');
@@ -451,7 +684,6 @@
             userMarker.setLngLat(userPos);
           }
 
-          // Update speedometer
           const kmh = speed && speed > 0 ? Math.round(speed * 3.6) : 0;
           document.getElementById('speed-val').textContent = kmh;
 
@@ -465,17 +697,19 @@
                 duration: 800
               });
             }
+            updateLiveETAFromGPS();
+            checkOffRouteAndReroute();
             updateNavigationProgress();
           }
         },
-        (err) => {
+        () => {
           showToast('請允許定位權限以啟用真實 GPS 導航');
         },
         { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
       );
     }
 
-    // --- Search via OpenStreetMap Nominatim (Free) ---
+    // --- Search via OpenStreetMap Nominatim ---
     let searchTimer = null;
     const searchInput = document.getElementById('search-input');
     const searchResults = document.getElementById('search-results');
@@ -530,7 +764,91 @@
       }
     }
 
-    // --- Routing via OSRM (Free) ---
+    // --- Dual-Engine Routing: TomTom Live Traffic API (Primary) + OSRM (Fallback) ---
+    function mapTomTomManeuverIcon(maneuver) {
+      const m = (maneuver || '').toUpperCase();
+      if (m.includes('ARRIVE')) return '🏁';
+      if (m.includes('UTURN')) return '↩️';
+      if (m.includes('LEFT')) return '⬅️';
+      if (m.includes('RIGHT')) return '➡️';
+      if (m.includes('ROUNDABOUT')) return '🔄';
+      return '⬆️';
+    }
+
+    function mapOSRMStep(step) {
+      const m = step.maneuver || {};
+      const road = step.name ? `進入 ${step.name}` : '';
+      const mod = m.modifier || '';
+      let icon = '⬆️', text = road ? `直行 ${road}` : '繼續直行';
+      if (m.type === 'arrive') { icon = '🏁'; text = '即將抵達目的地'; }
+      else if (mod.includes('left')) { icon = '⬅️'; text = `左轉 ${road}`; }
+      else if (mod.includes('right')) { icon = '➡️'; text = `右轉 ${road}`; }
+      else if (mod.includes('uturn')) { icon = '↩️'; text = `迴轉 ${road}`; }
+      return {
+        location: m.location,
+        icon,
+        text
+      };
+    }
+
+    async function fetchRoutes(startLngLat, endLngLat, maxAlts = 2) {
+      // 1. Try TomTom Live Traffic Routing first if API key is present
+      if (tomtomKey) {
+        try {
+          const locStr = `${startLngLat[1]},${startLngLat[0]}:${endLngLat[1]},${endLngLat[0]}`;
+          const url = `https://api.tomtom.com/routing/1/calculateRoute/${locStr}/json?key=${encodeURIComponent(tomtomKey)}&traffic=true&routeType=fastest&travelMode=car&departAt=now&maxAlternatives=${maxAlts}&instructionsType=text&language=zh-TW`;
+          const res = await fetch(url);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.routes && data.routes.length) {
+              return data.routes.map(r => {
+                const coords = (r.legs?.[0]?.points || []).map(p => [p.longitude, p.latitude]);
+                const rawInst = r.guidance?.instructions || [];
+                const steps = rawInst
+                  .filter(ins => ins.point && ins.maneuver !== 'DEPART')
+                  .map(ins => ({
+                    location: [ins.point.longitude, ins.point.latitude],
+                    icon: mapTomTomManeuverIcon(ins.maneuver),
+                    text: ins.message || (ins.street ? `行駛 ${ins.street}` : '繼續直行'),
+                    street: ins.street || ''
+                  }));
+                // Extract main street name for summary
+                const streets = [...new Set(rawInst.map(i => i.street).filter(Boolean))];
+                return {
+                  engine: 'tomtom',
+                  duration: r.summary.travelTimeInSeconds,
+                  trafficDelay: r.summary.trafficDelayInSeconds || 0,
+                  distance: r.summary.lengthInMeters,
+                  geometry: { type: 'LineString', coordinates: coords },
+                  steps,
+                  summary: streets.slice(0, 2).join('、') || ''
+                };
+              }).sort((a, b) => a.duration - b.duration);
+            }
+          }
+        } catch (e) {
+          // Fall through to OSRM
+        }
+      }
+
+      // 2. Fallback: Free OSRM
+      const altParam = maxAlts > 0 ? `&alternatives=${maxAlts + 1}` : '';
+      const url = `https://router.project-osrm.org/route/v1/driving/${startLngLat[0]},${startLngLat[1]};${endLngLat[0]},${endLngLat[1]}?overview=full&geometries=geojson&steps=true${altParam}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!data.routes || !data.routes.length) return [];
+      return data.routes.slice(0, maxAlts + 1).map(r => ({
+        engine: 'osrm',
+        duration: r.duration,
+        trafficDelay: 0,
+        distance: r.distance,
+        geometry: r.geometry,
+        steps: (r.legs?.[0]?.steps || []).map(mapOSRMStep),
+        summary: r.legs?.[0]?.summary || ''
+      })).sort((a, b) => a.duration - b.duration);
+    }
+
+    // --- Set Destination & Multi-Route Preview ---
     async function setDestination(coords, name) {
       destPos = coords;
       destName = name;
@@ -538,48 +856,336 @@
       destMarker = new maplibregl.Marker({ color: '#ef4444' }).setLngLat(destPos).addTo(map);
 
       const start = userPos || [map.getCenter().lng, map.getCenter().lat];
-      showToast('正在規劃路線...');
+      showToast(tomtomKey ? '正在依即時路況規劃路線...' : '正在規劃多條路線...');
       try {
-        const url = `https://router.project-osrm.org/route/v1/driving/${start[0]},${start[1]};${destPos[0]},${destPos[1]}?overview=full&geometries=geojson&steps=true`;
-        const res = await fetch(url);
-        const data = await res.json();
-        if (!data.routes || !data.routes.length) {
+        const routes = await fetchRoutes(start, destPos, 2);
+        if (!routes.length) {
           showToast('無法規劃此路線');
           return;
         }
-        currentRoute = data.routes[0];
-        routeSteps = currentRoute.legs[0].steps || [];
-        currentStepIdx = 0;
-        lastSpokenStep = -1;
+        allRoutes = routes;
+        selectedRouteIdx = 0;
 
-        if (map.getSource('route')) {
-          map.getSource('route').setData(currentRoute.geometry);
-        }
-
-        // Fit bounds
-        const bounds = new maplibregl.LngLatBounds();
-        currentRoute.geometry.coordinates.forEach(c => bounds.extend(c));
-        map.fitBounds(bounds, { padding: { top: 100, bottom: 220, left: 40, right: 40 } });
-
-        // Update bottom sheet
-        const mins = Math.max(1, Math.round(currentRoute.duration / 60));
-        const km = (currentRoute.distance / 1000).toFixed(1);
-        const arrival = new Date(Date.now() + currentRoute.duration * 1000);
-        const hh = String(arrival.getHours()).padStart(2, '0');
-        const mm = String(arrival.getMinutes()).padStart(2, '0');
+        renderRouteOptionsUI();
+        selectRoute(0, true);
 
         document.getElementById('sheet-dest').textContent = destName;
-        document.getElementById('sheet-eta').textContent = `${mins} 分鐘`;
-        document.getElementById('sheet-meta').textContent = `${km} 公里 · 預計 ${hh}:${mm} 抵達`;
         document.getElementById('bottom-sheet').classList.add('active');
         document.getElementById('preview-actions').style.display = 'flex';
         document.getElementById('nav-actions').style.display = 'none';
+        document.getElementById('live-badge').style.display = 'none';
       } catch (e) {
         showToast('路線規劃失敗，請稍後再試');
       }
     }
 
-    // --- Turn-by-Turn Navigation Logic ---
+    function renderRouteOptionsUI() {
+      const wrap = document.getElementById('route-options');
+      wrap.innerHTML = '';
+      if (allRoutes.length <= 1) {
+        wrap.classList.remove('active');
+        return;
+      }
+      const fastestDur = allRoutes[0].duration;
+      allRoutes.forEach((r, idx) => {
+        const mins = Math.max(1, Math.round(r.duration / 60));
+        const km = (r.distance / 1000).toFixed(1);
+        const diffMin = Math.round((r.duration - fastestDur) / 60);
+        const delayMin = Math.round((r.trafficDelay || 0) / 60);
+        let tag = idx === 0 ? '⚡ 最快路線' : (diffMin > 0 ? `替代 · 慢 ${diffMin} 分` : `替代路線 ${idx + 1}`);
+        if (delayMin >= 3) tag += ` (塞+${delayMin}分)`;
+        const summary = r.summary ? `經 ${r.summary}` : `${km} 公里`;
+
+        const card = document.createElement('div');
+        card.className = 'route-card' + (idx === selectedRouteIdx ? ' selected' : '');
+        card.innerHTML = `
+          <div class="rc-tag">${tag}</div>
+          <div class="rc-time">${mins} 分鐘</div>
+          <div class="rc-meta">${km} 公里 · ${summary}</div>
+        `;
+        card.onclick = () => selectRoute(idx, false);
+        wrap.appendChild(card);
+      });
+      wrap.classList.add('active');
+    }
+
+    function applyActiveRoute(route) {
+      currentRoute = route;
+      routeSteps = route.steps || [];
+      currentStepIdx = 0;
+      lastSpokenStep = -1;
+      remainingMeters = route.distance;
+      remainingSeconds = route.duration;
+      currentTrafficDelay = route.trafficDelay || 0;
+      precomputeCumulativeDistances(route.geometry.coordinates);
+      renderRoutesOnMap();
+      renderETADisplay(remainingSeconds, remainingMeters, currentTrafficDelay);
+    }
+
+    function selectRoute(idx, fitView = false) {
+      if (!allRoutes[idx]) return;
+      selectedRouteIdx = idx;
+      document.querySelectorAll('.route-card').forEach((c, i) => {
+        c.classList.toggle('selected', i === idx);
+      });
+      applyActiveRoute(allRoutes[idx]);
+
+      if (fitView) {
+        const bounds = new maplibregl.LngLatBounds();
+        allRoutes.forEach(r => r.geometry.coordinates.forEach(c => bounds.extend(c)));
+        map.fitBounds(bounds, { padding: { top: 100, bottom: 280, left: 40, right: 40 } });
+      }
+    }
+
+    function renderRoutesOnMap() {
+      if (!map || !map.getSource('route') || !map.getSource('alt-routes')) return;
+
+      if (!currentRoute) {
+        map.getSource('route').setData({ type: 'FeatureCollection', features: [] });
+        map.getSource('alt-routes').setData({ type: 'FeatureCollection', features: [] });
+        if (map.getSource('proposed-route')) {
+          map.getSource('proposed-route').setData({ type: 'FeatureCollection', features: [] });
+        }
+        return;
+      }
+
+      map.getSource('route').setData(currentRoute.geometry);
+
+      if (isNavigating) {
+        map.getSource('alt-routes').setData({ type: 'FeatureCollection', features: [] });
+      } else {
+        const altFeatures = allRoutes
+          .map((r, i) => ({
+            type: 'Feature',
+            properties: { routeIndex: i },
+            geometry: r.geometry
+          }))
+          .filter((_, i) => i !== selectedRouteIdx);
+        map.getSource('alt-routes').setData({ type: 'FeatureCollection', features: altFeatures });
+      }
+    }
+
+    // --- Real-Time ETA Calculation & Display ---
+    function precomputeCumulativeDistances(coords) {
+      routeCumDist = [0];
+      for (let i = 1; i < coords.length; i++) {
+        routeCumDist.push(routeCumDist[i - 1] + haversineMeters(coords[i - 1], coords[i]));
+      }
+    }
+
+    function projectUserOntoRoute(pos, coords) {
+      if (!coords || coords.length < 2) return { distOff: 0, remainingDist: 0 };
+      const cosLat = Math.cos(pos[1] * Math.PI / 180);
+      const kx = 111320 * cosLat;
+      const ky = 110540;
+      const px = pos[0] * kx, py = pos[1] * ky;
+
+      let bestDist = Infinity;
+      let bestTraveled = 0;
+
+      for (let i = 0; i < coords.length - 1; i++) {
+        const ax = coords[i][0] * kx, ay = coords[i][1] * ky;
+        const bx = coords[i + 1][0] * kx, by = coords[i + 1][1] * ky;
+        const dx = bx - ax, dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+        let t = lenSq > 0 ? ((px - ax) * dx + (py - ay) * dy) / lenSq : 0;
+        t = Math.max(0, Math.min(1, t));
+        const cx = ax + t * dx;
+        const cy = ay + t * dy;
+        const d = Math.hypot(px - cx, py - cy);
+        if (d < bestDist) {
+          bestDist = d;
+          const segLen = routeCumDist[i + 1] - routeCumDist[i];
+          bestTraveled = routeCumDist[i] + t * segLen;
+        }
+      }
+      const totalLen = routeCumDist[routeCumDist.length - 1] || 1;
+      return {
+        distOff: bestDist,
+        remainingDist: Math.max(0, totalLen - bestTraveled),
+        ratioRemaining: Math.max(0, Math.min(1, (totalLen - bestTraveled) / totalLen))
+      };
+    }
+
+    function updateLiveETAFromGPS() {
+      if (!isNavigating || !userPos || !currentRoute) return;
+      const proj = projectUserOntoRoute(userPos, currentRoute.geometry.coordinates);
+      remainingMeters = proj.remainingDist;
+      // Smoothly scale remaining time by remaining distance ratio between live traffic API syncs
+      remainingSeconds = Math.max(30, currentRoute.duration * proj.ratioRemaining);
+      renderETADisplay(remainingSeconds, remainingMeters, currentTrafficDelay);
+    }
+
+    function renderETADisplay(durationSec, distanceMeters, delaySec = 0) {
+      const mins = Math.max(1, Math.round(durationSec / 60));
+      const kmStr = distanceMeters >= 1000
+        ? `${(distanceMeters / 1000).toFixed(1)} 公里`
+        : `${Math.round(distanceMeters)} 公尺`;
+      const arrival = new Date(Date.now() + durationSec * 1000);
+      const hh = String(arrival.getHours()).padStart(2, '0');
+      const mm = String(arrival.getMinutes()).padStart(2, '0');
+
+      const etaEl = document.getElementById('sheet-eta');
+      const pillEl = document.getElementById('traffic-pill');
+      etaEl.textContent = `${mins} 分鐘`;
+      document.getElementById('sheet-meta').textContent = `${kmStr} · 預計 ${hh}:${mm} 抵達`;
+
+      const delayMin = Math.round(delaySec / 60);
+      etaEl.classList.remove('moderate', 'heavy');
+      pillEl.classList.remove('moderate', 'heavy');
+
+      if (currentRoute?.engine === 'tomtom') {
+        pillEl.style.display = 'inline-block';
+        if (delayMin >= 5) {
+          etaEl.classList.add('heavy');
+          pillEl.classList.add('heavy');
+          pillEl.textContent = `壅塞 +${delayMin} 分`;
+        } else if (delayMin >= 2) {
+          etaEl.classList.add('moderate');
+          pillEl.classList.add('moderate');
+          pillEl.textContent = `車多 +${delayMin} 分`;
+        } else {
+          pillEl.textContent = '一路順暢';
+        }
+      } else {
+        pillEl.style.display = 'none';
+      }
+    }
+
+    // --- Live Traffic Monitor & Dynamic Faster-Route Rerouting ---
+    function routesDivergeSignificantly(routeA, routeB) {
+      const coordsA = routeA.geometry.coordinates;
+      const coordsB = routeB.geometry.coordinates;
+      if (!coordsA.length || !coordsB.length) return false;
+      // Sample 5 points along routeB and check max distance to routeA
+      let maxDiff = 0;
+      for (let k = 1; k <= 5; k++) {
+        const idx = Math.min(coordsB.length - 1, Math.floor((coordsB.length * k) / 6));
+        const p = coordsB[idx];
+        let minD = Infinity;
+        for (let j = 0; j < coordsA.length; j += Math.max(1, Math.floor(coordsA.length / 40))) {
+          const d = haversineMeters(p, coordsA[j]);
+          if (d < minD) minD = d;
+        }
+        if (minD > maxDiff) maxDiff = minD;
+      }
+      return maxDiff > 180; // More than 180m divergence = genuinely different road
+    }
+
+    async function checkLiveTrafficAndFasterRoute(manual = false) {
+      if (!isNavigating || !userPos || !destPos || isRerouting) return;
+      if (!tomtomKey) {
+        if (manual) showToast('請先設定 TomTom API Key 以啟用即時路況改道');
+        return;
+      }
+      if (manual) showToast('正在掃描即時路況與替代道路...');
+
+      try {
+        // Query TomTom live traffic from current userPos to destPos
+        const liveRoutes = await fetchRoutes(userPos, destPos, 1);
+        if (!liveRoutes.length) return;
+
+        lastLiveTrafficSync = Date.now();
+        const bestLiveRoute = liveRoutes[0];
+        const nowTime = new Date();
+        const timeStr = `${String(nowTime.getHours()).padStart(2,'0')}:${String(nowTime.getMinutes()).padStart(2,'0')}`;
+        document.getElementById('live-status-text').textContent = `即時路況已更新 (${timeStr})`;
+
+        // Check if the best live-traffic route is a DIFFERENT road than our current route
+        const isDifferentRoad = routesDivergeSignificantly(currentRoute, bestLiveRoute);
+
+        // Estimate time saved compared to current route's remaining time
+        const timeSavedSec = remainingSeconds - bestLiveRoute.duration;
+        const timeSavedMin = Math.round(timeSavedSec / 60);
+
+        if (isDifferentRoad && timeSavedSec >= 120 && (manual || Date.now() > dismissedUntil)) {
+          // Propose switching to the faster bypass route!
+          proposeFasterRoute(bestLiveRoute, timeSavedMin);
+          return;
+        }
+
+        // Otherwise, we are already on the fastest route: silently refresh our live ETA & traffic delay!
+        currentTrafficDelay = bestLiveRoute.trafficDelay || 0;
+        remainingSeconds = bestLiveRoute.duration;
+        remainingMeters = bestLiveRoute.distance;
+        // Update currentRoute baseline so GPS scaling stays calibrated with live traffic
+        currentRoute.duration = bestLiveRoute.duration;
+        currentRoute.trafficDelay = bestLiveRoute.trafficDelay;
+        currentRoute.distance = bestLiveRoute.distance;
+        currentRoute.geometry = bestLiveRoute.geometry;
+        currentRoute.steps = bestLiveRoute.steps;
+        routeSteps = bestLiveRoute.steps;
+        currentStepIdx = 0;
+        precomputeCumulativeDistances(currentRoute.geometry.coordinates);
+        renderRoutesOnMap();
+        renderETADisplay(remainingSeconds, remainingMeters, currentTrafficDelay);
+
+        if (manual) {
+          const dMin = Math.round(currentTrafficDelay / 60);
+          showToast(dMin >= 2 ? `已更新路況（目前路線仍為最快，壅塞 +${dMin} 分）` : '✅ 目前路線順暢且為最快路徑');
+        }
+      } catch (e) {
+        if (manual) showToast('路況檢查失敗，請確認網路連線');
+      }
+    }
+
+    function proposeFasterRoute(newRoute, savedMin) {
+      proposedRoute = newRoute;
+      proposalCountdown = 10;
+
+      // Draw proposed faster route in bright green on map
+      if (map.getSource('proposed-route')) {
+        map.getSource('proposed-route').setData(newRoute.geometry);
+      }
+
+      document.getElementById('fr-title-text').textContent = `⚡ 發現更快路線（省 ${savedMin} 分鐘）`;
+      document.getElementById('fr-sub-text').textContent = newRoute.summary
+        ? `前方壅塞，建議改走 ${newRoute.summary}`
+        : '前方路況壅塞，已找到更順暢的替代道路';
+      document.getElementById('fr-countdown').textContent = `${proposalCountdown}秒後自動切換`;
+      document.getElementById('faster-route-banner').classList.add('active');
+
+      speak(`前方路況壅塞，發現更快的替代路線，可節省 ${savedMin} 分鐘，10 秒後將自動切換`);
+
+      clearInterval(proposalTimer);
+      proposalTimer = setInterval(() => {
+        proposalCountdown--;
+        if (proposalCountdown <= 0) {
+          acceptProposedRoute();
+        } else {
+          document.getElementById('fr-countdown').textContent = `${proposalCountdown}秒後自動切換`;
+        }
+      }, 1000);
+    }
+
+    function acceptProposedRoute() {
+      clearInterval(proposalTimer);
+      document.getElementById('faster-route-banner').classList.remove('active');
+      if (map.getSource('proposed-route')) {
+        map.getSource('proposed-route').setData({ type: 'FeatureCollection', features: [] });
+      }
+      if (!proposedRoute) return;
+      applyActiveRoute(proposedRoute);
+      allRoutes = [proposedRoute];
+      selectedRouteIdx = 0;
+      proposedRoute = null;
+      updateNavigationProgress();
+      showToast('✅ 已切換至最快替代路線！');
+      speak('已為您切換至最快路線');
+    }
+
+    function dismissProposedRoute() {
+      clearInterval(proposalTimer);
+      document.getElementById('faster-route-banner').classList.remove('active');
+      if (map.getSource('proposed-route')) {
+        map.getSource('proposed-route').setData({ type: 'FeatureCollection', features: [] });
+      }
+      proposedRoute = null;
+      dismissedUntil = Date.now() + 180000; // Don't bother again for 3 minutes
+      showToast('已維持原本路線');
+    }
+
+    // --- Off-Route Auto-Rerouting ---
     function haversineMeters(a, b) {
       const R = 6371000;
       const toRad = d => d * Math.PI / 180;
@@ -591,35 +1197,64 @@
       return 2 * R * Math.asin(Math.sqrt(h));
     }
 
-    function formatInstruction(step) {
-      const m = step.maneuver || {};
-      const road = step.name ? `進入 ${step.name}` : '';
-      const mod = m.modifier || '';
-      if (m.type === 'arrive') return { icon: '🏁', text: '即將抵達目的地' };
-      if (mod.includes('left')) return { icon: '⬅️', text: `左轉 ${road}` };
-      if (mod.includes('right')) return { icon: '➡️', text: `右轉 ${road}` };
-      if (mod.includes('uturn')) return { icon: '↩️', text: `迴轉 ${road}` };
-      return { icon: '⬆️', text: road ? `直行 ${road}` : '繼續直行' };
+    async function checkOffRouteAndReroute() {
+      if (!isNavigating || !userPos || !destPos || !currentRoute || isRerouting) return;
+      const now = Date.now();
+      if (now - lastRerouteTime < 9000) return;
+
+      const proj = projectUserOntoRoute(userPos, currentRoute.geometry.coordinates);
+      if (proj.distOff > 55) {
+        offRouteCount++;
+        if (offRouteCount >= 2 || proj.distOff > 85) {
+          offRouteCount = 0;
+          await performAutoReroute();
+        }
+      } else {
+        offRouteCount = 0;
+      }
     }
 
+    async function performAutoReroute() {
+      isRerouting = true;
+      lastRerouteTime = Date.now();
+      dismissProposedRoute();
+      showToast('🔄 偏離路線，正在重新規劃...', 3000);
+      speak('偏離路線，正在為您重新規劃');
+
+      try {
+        const routes = await fetchRoutes(userPos, destPos, 0);
+        if (routes.length) {
+          allRoutes = [routes[0]];
+          selectedRouteIdx = 0;
+          applyActiveRoute(routes[0]);
+          updateNavigationProgress();
+          showToast('✅ 已切換至新路線', 2000);
+        }
+      } catch (e) {
+        showToast('重新規劃失敗，稍後重試');
+      } finally {
+        isRerouting = false;
+      }
+    }
+
+    // --- Turn-by-Turn Navigation Logic ---
     function updateNavigationProgress() {
       if (!userPos || !routeSteps.length) return;
       const step = routeSteps[currentStepIdx];
       if (!step) return;
 
-      const target = step.maneuver.location;
+      const target = step.location;
       const dist = Math.round(haversineMeters(userPos, target));
-      const { icon, text } = formatInstruction(step);
 
-      document.getElementById('turn-icon').textContent = icon;
+      document.getElementById('turn-icon').textContent = step.icon;
       document.getElementById('turn-dist').textContent = dist >= 1000 ? `${(dist/1000).toFixed(1)} 公里` : `${dist} 公尺`;
-      document.getElementById('turn-text').textContent = text;
+      document.getElementById('turn-text').textContent = step.text;
 
       if (dist < 180 && lastSpokenStep !== currentStepIdx) {
         lastSpokenStep = currentStepIdx;
-        speak(`前方 ${dist} 公尺，${text}`);
+        speak(`前方 ${dist} 公尺，${step.text}`);
       }
-      if (dist < 30 && currentStepIdx < routeSteps.length - 1) {
+      if (dist < 35 && currentStepIdx < routeSteps.length - 1) {
         currentStepIdx++;
       }
       if (destPos && haversineMeters(userPos, destPos) < 35) {
@@ -642,34 +1277,65 @@
       isNavigating = true;
       followUser = true;
       is3D = true;
+      offRouteCount = 0;
+      dismissedUntil = 0;
       document.getElementById('btn-3d').classList.add('on');
       document.getElementById('search-bar-wrap').style.display = 'none';
+      document.getElementById('route-options').classList.remove('active');
       document.getElementById('nav-banner').classList.add('active');
       document.getElementById('speed-badge').classList.add('active');
       document.getElementById('preview-actions').style.display = 'none';
       document.getElementById('nav-actions').style.display = 'flex';
+      document.getElementById('live-badge').style.display = 'inline-flex';
+      document.getElementById('live-status-text').textContent = tomtomKey
+        ? '即時路況與動態改道監控中'
+        : 'GPS 即時修正抵達時間';
+
+      renderRoutesOnMap();
       requestWakeLock();
 
       if (userPos) {
         map.easeTo({ center: userPos, zoom: 17.2, pitch: 58, bearing: userHeading || 0 });
       }
+      updateLiveETAFromGPS();
       updateNavigationProgress();
       speak(`開始導航，前往${destName}`);
+
+      // Refresh arrival clock every 15s (even when stopped at traffic lights)
+      clearInterval(etaClockTimer);
+      etaClockTimer = setInterval(() => {
+        if (isNavigating) renderETADisplay(remainingSeconds, remainingMeters, currentTrafficDelay);
+      }, 15000);
+
+      // Check live traffic & faster alternative routes every 45s
+      clearInterval(trafficMonitorTimer);
+      if (tomtomKey) {
+        trafficMonitorTimer = setInterval(() => {
+          checkLiveTrafficAndFasterRoute(false);
+        }, 45000);
+      }
     }
 
     function endNavigation() {
       isNavigating = false;
       is3D = false;
+      offRouteCount = 0;
+      clearInterval(etaClockTimer);
+      clearInterval(trafficMonitorTimer);
+      clearInterval(proposalTimer);
+      document.getElementById('faster-route-banner').classList.remove('active');
       document.getElementById('btn-3d').classList.remove('on');
       document.getElementById('search-bar-wrap').style.display = 'block';
       document.getElementById('nav-banner').classList.remove('active');
       document.getElementById('speed-badge').classList.remove('active');
       document.getElementById('bottom-sheet').classList.remove('active');
-      if (map.getSource('route')) {
-        map.getSource('route').setData({ type: 'FeatureCollection', features: [] });
-      }
+      document.getElementById('route-options').classList.remove('active');
+      document.getElementById('live-badge').style.display = 'none';
       if (destMarker) { destMarker.remove(); destMarker = null; }
       currentRoute = null;
+      allRoutes = [];
+      proposedRoute = null;
+      renderRoutesOnMap();
       map.easeTo({ pitch: 0, bearing: 0, zoom: 15 });
       if (wakeLock) { wakeLock.release().catch(()=>{}); wakeLock = null; }
     }
@@ -678,6 +1344,9 @@
     document.getElementById('btn-start-nav').onclick = startNavigation;
     document.getElementById('btn-end-nav').onclick = endNavigation;
     document.getElementById('btn-cancel').onclick = endNavigation;
+    document.getElementById('btn-check-traffic').onclick = () => checkLiveTrafficAndFasterRoute(true);
+    document.getElementById('btn-switch-route').onclick = acceptProposedRoute;
+    document.getElementById('btn-keep-route').onclick = dismissProposedRoute;
 
     document.getElementById('btn-locate').onclick = () => {
       if (!userPos) { showToast('正在取得 GPS 定位...'); return; }
@@ -705,8 +1374,10 @@
       document.getElementById('btn-theme').textContent = isDark ? '☀️' : '🌙';
       map.setStyle(isDark ? DARK_STYLE : LIGHT_STYLE);
       map.once('styledata', () => {
+        applyChineseLabels();
         setupLayers();
         if (tomtomKey) addTrafficLayer();
+        renderRoutesOnMap();
       });
     };
 
@@ -723,7 +1394,7 @@
       document.getElementById('key-modal').classList.remove('active');
       if (tomtomKey) {
         addTrafficLayer();
-        showToast('即時路況色彩已啟用！');
+        showToast('即時路況與動態改道已啟用！');
       } else {
         if (map.getLayer('tomtom-traffic')) map.removeLayer('tomtom-traffic');
         document.getElementById('traffic-legend').classList.remove('active');
