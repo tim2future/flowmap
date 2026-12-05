@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="FlowMap" />
   <meta name="theme-color" content="#0f172a" />
-  <title>FlowMap Live v3.1 — 即時路況動態導航</title>
+  <title>FlowMap Live v3.2 — 3D 地標與即時路況導航</title>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <style>
@@ -383,7 +383,7 @@
   <!-- Side Floating Controls -->
   <div id="side-controls">
     <button class="ctrl-btn glass" id="btn-locate" title="定位到目前位置">◎</button>
-    <button class="ctrl-btn glass" id="btn-3d" title="切換 3D 導航視角">3D</button>
+    <button class="ctrl-btn glass on" id="btn-3d" title="切換 3D 地標與建築視角">3D</button>
     <button class="ctrl-btn glass on" id="btn-voice" title="語音導航開關">🔊</button>
     <button class="ctrl-btn glass" id="btn-theme" title="深淺色模式">🌙</button>
     <button class="ctrl-btn glass" id="btn-key" title="設定 TomTom 即時路況 Key" style="font-size:13px;">Key</button>
@@ -435,7 +435,7 @@
         <button class="btn-ghost" id="btn-close-key">關閉</button>
         <button class="btn-primary" id="btn-save-key">儲存並啟用</button>
       </div>
-      <div class="ver-tag">FlowMap Live v3.1（精準地址搜尋・即時 ETA・塞車改道）</div>
+      <div class="ver-tag">FlowMap Live v3.2（3D 建築與地標・精準地址・即時改道）</div>
     </div>
   </div>
 
@@ -474,7 +474,7 @@
 
     // Navigation & Off-route state
     let isNavigating = false;
-    let is3D = false;
+    let is3D = true; // Default 3D enabled so landmarks & buildings pop out
     let voiceEnabled = true;
     let isDark = false;
     let followUser = true;
@@ -488,6 +488,97 @@
 
     const LIGHT_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
     const DARK_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+
+    // --- 3D Famous Taiwan Landmarks, Stations & Iconic Buildings ---
+    // Helper: generate rectangle or octagon footprint polygon around [lng, lat]
+    function makeFootprint(lng, lat, radiusMeters, sides = 8, ratioX = 1, ratioY = 1) {
+      const cosLat = Math.cos(lat * Math.PI / 180);
+      const dLng = radiusMeters / (111320 * cosLat);
+      const dLat = radiusMeters / 110540;
+      const ring = [];
+      for (let i = 0; i <= sides; i++) {
+        const angle = (i * 2 * Math.PI) / sides + Math.PI / sides;
+        ring.push([
+          lng + Math.cos(angle) * dLng * ratioX,
+          lat + Math.sin(angle) * dLat * ratioY
+        ]);
+      }
+      return [ring];
+    }
+
+    const FAMOUS_LANDMARKS = [
+      // 台中重要地標與車站
+      { name: '臺中國家歌劇院', icon: '🎭', lng: 120.6403, lat: 24.1627, r: 68, h: 42, color: '#f59e0b', sides: 8, rx: 1.15, ry: 0.9 },
+      { name: '臺中市政府', icon: '🏛️', lng: 120.6469, lat: 24.1618, r: 75, h: 48, color: '#6366f1', sides: 4, rx: 1.5, ry: 0.65 },
+      { name: '臺中車站', icon: '🚉', lng: 120.6868, lat: 24.1372, r: 65, h: 38, color: '#0ea5e9', sides: 4, rx: 1.5, ry: 0.6 },
+      { name: '高鐵台中站', icon: '🚅', lng: 120.6157, lat: 24.1121, r: 95, h: 36, color: '#f97316', sides: 4, rx: 1.6, ry: 0.7 },
+      { name: '東海路思義教堂', icon: '⛪', lng: 120.6005, lat: 24.1790, r: 30, h: 32, color: '#eab308', sides: 4, rx: 0.9, ry: 1.1 },
+      { name: '臺中洲際棒球場', icon: '⚾', lng: 120.6852, lat: 24.2000, r: 95, h: 40, color: '#10b981', sides: 16, rx: 1, ry: 1 },
+      { name: '國立自然科學博物館', icon: '🦖', lng: 120.6660, lat: 24.1573, r: 68, h: 30, color: '#14b8a6', sides: 8, rx: 1.2, ry: 0.9 },
+      { name: '逢甲夜市', icon: '🏮', lng: 120.6467, lat: 24.1788, r: 45, h: 28, color: '#ec4899', sides: 6, rx: 1, ry: 1 },
+      { name: '台中 LaLaport', icon: '🛍️', lng: 120.6922, lat: 24.1345, r: 72, h: 36, color: '#f43f5e', sides: 4, rx: 1.3, ry: 0.85 },
+      { name: '麗寶摩天輪', icon: '🎡', lng: 120.6989, lat: 24.3248, r: 52, h: 120, color: '#a855f7', sides: 12, rx: 1, ry: 1 },
+
+      // 台北／新北重要地標與車站
+      { name: '台北 101', icon: '🏙️', lng: 121.5645, lat: 25.0339, r: 42, h: 508, color: '#06b6d4', sides: 4, rx: 1, ry: 1, tiered: true },
+      { name: '台北車站', icon: '🚉', lng: 121.5170, lat: 25.0478, r: 85, h: 48, color: '#0ea5e9', sides: 4, rx: 1.35, ry: 0.9 },
+      { name: '中正紀念堂', icon: '🏛️', lng: 121.5218, lat: 25.0347, r: 62, h: 76, color: '#2563eb', sides: 8, rx: 1, ry: 1 },
+      { name: '臺北大巨蛋', icon: '🏟️', lng: 121.5598, lat: 25.0422, r: 105, h: 74, color: '#94a3b8', sides: 16, rx: 1.2, ry: 0.9 },
+      { name: '板橋車站', icon: '🚅', lng: 121.4637, lat: 25.0142, r: 78, h: 115, color: '#f97316', sides: 4, rx: 1.2, ry: 0.8 },
+
+      // 桃園／新竹／台南／高雄重要地標與車站
+      { name: '桃園國際機場', icon: '✈️', lng: 121.2342, lat: 25.0797, r: 130, h: 42, color: '#3b82f6', sides: 4, rx: 1.6, ry: 0.7 },
+      { name: '高鐵新竹站', icon: '🚅', lng: 121.0402, lat: 24.8084, r: 78, h: 35, color: '#f97316', sides: 4, rx: 1.4, ry: 0.7 },
+      { name: '奇美博物館', icon: '🏛️', lng: 120.2261, lat: 22.9347, r: 85, h: 42, color: '#f59e0b', sides: 4, rx: 1.4, ry: 0.8 },
+      { name: '高雄 85 大樓', icon: '🏙️', lng: 120.3003, lat: 22.6117, r: 44, h: 347, color: '#0ea5e9', sides: 4, rx: 1.1, ry: 0.9, tiered: true },
+      { name: '高雄流行音樂中心', icon: '🎵', lng: 120.2877, lat: 22.6193, r: 65, h: 45, color: '#8b5cf6', sides: 6, rx: 1.1, ry: 1.1 },
+      { name: '高鐵左營站', icon: '🚅', lng: 120.3075, lat: 22.6873, r: 85, h: 38, color: '#f97316', sides: 4, rx: 1.4, ry: 0.75 }
+    ];
+
+    function buildLandmarksGeoJSON() {
+      const polyFeatures = [];
+      const labelFeatures = [];
+
+      FAMOUS_LANDMARKS.forEach(lm => {
+        if (lm.tiered) {
+          // Base + mid + spire for iconic supertall towers (Taipei 101, 85 Sky Tower)
+          polyFeatures.push({
+            type: 'Feature',
+            properties: { name: lm.name, height: Math.round(lm.h * 0.22), base: 0, color: lm.color, lng: lm.lng, lat: lm.lat },
+            geometry: { type: 'Polygon', coordinates: makeFootprint(lm.lng, lm.lat, lm.r * 1.15, lm.sides, lm.rx, lm.ry) }
+          });
+          polyFeatures.push({
+            type: 'Feature',
+            properties: { name: lm.name, height: Math.round(lm.h * 0.84), base: Math.round(lm.h * 0.22), color: lm.color, lng: lm.lng, lat: lm.lat },
+            geometry: { type: 'Polygon', coordinates: makeFootprint(lm.lng, lm.lat, lm.r * 0.78, lm.sides, lm.rx, lm.ry) }
+          });
+          polyFeatures.push({
+            type: 'Feature',
+            properties: { name: lm.name, height: lm.h, base: Math.round(lm.h * 0.84), color: '#e0f2fe', lng: lm.lng, lat: lm.lat },
+            geometry: { type: 'Polygon', coordinates: makeFootprint(lm.lng, lm.lat, lm.r * 0.24, 8, 1, 1) }
+          });
+        } else {
+          polyFeatures.push({
+            type: 'Feature',
+            properties: { name: lm.name, height: lm.h, base: 0, color: lm.color, lng: lm.lng, lat: lm.lat },
+            geometry: { type: 'Polygon', coordinates: makeFootprint(lm.lng, lm.lat, lm.r, lm.sides, lm.rx, lm.ry) }
+          });
+        }
+
+        labelFeatures.push({
+          type: 'Feature',
+          properties: { label: `${lm.icon} ${lm.name}`, name: lm.name, lng: lm.lng, lat: lm.lat },
+          geometry: { type: 'Point', coordinates: [lm.lng, lm.lat] }
+        });
+      });
+
+      return {
+        polygons: { type: 'FeatureCollection', features: polyFeatures },
+        labels: { type: 'FeatureCollection', features: labelFeatures }
+      };
+    }
+
+    const LANDMARKS_DATA = buildLandmarksGeoJSON();
 
     // --- Toast & Speech ---
     function showToast(msg, ms = 2400) {
@@ -526,6 +617,7 @@
 
       style.layers.forEach(layer => {
         if (layer.type !== 'symbol') return;
+        if (layer.id === '3d-landmark-labels') return;
         const tf = layer.layout && layer.layout['text-field'];
         if (!tf) return;
         const tfStr = JSON.stringify(tf);
@@ -545,14 +637,23 @@
       return undefined;
     }
 
+    function getVectorSourceId() {
+      const sources = map.getStyle()?.sources || {};
+      for (const [id, src] of Object.entries(sources)) {
+        if (src.type === 'vector') return id;
+      }
+      return 'carto';
+    }
+
     // --- Map Initialization ---
     function initMap() {
       map = new maplibregl.Map({
         container: 'map',
         style: LIGHT_STYLE,
-        center: [120.6736, 24.1477],
-        zoom: 13,
-        pitch: 0,
+        center: [120.6469, 24.1618], // Taichung Civic Center / Opera House area
+        zoom: 14.2,
+        pitch: 48,
+        bearing: -12,
         attributionControl: false
       });
 
@@ -565,6 +666,16 @@
 
       map.on('dragstart', () => {
         if (isNavigating) followUser = false;
+      });
+
+      // Click on a 3D landmark to navigate directly to it
+      map.on('click', '3d-landmarks-extrusion', (e) => {
+        if (isNavigating) return;
+        const props = e.features?.[0]?.properties;
+        if (props && props.name) {
+          e.originalEvent._routeClicked = true;
+          setDestination([parseFloat(props.lng), parseFloat(props.lat)], props.name);
+        }
       });
 
       map.on('click', 'alt-routes-line', (e) => {
@@ -587,7 +698,32 @@
 
     function setupLayers() {
       const beforeSymbol = getFirstSymbolLayerId();
+      const vectorSrc = getVectorSourceId();
 
+      // 1. General 3D City Buildings (Apple Maps style soft 3D extrusions)
+      if (!map.getLayer('3d-buildings') && map.getSource(vectorSrc)) {
+        try {
+          map.addLayer({
+            id: '3d-buildings',
+            source: vectorSrc,
+            'source-layer': 'building',
+            type: 'fill-extrusion',
+            minzoom: 14,
+            paint: {
+              'fill-extrusion-color': isDark ? '#334155' : '#e2e8f0',
+              'fill-extrusion-height': [
+                'interpolate', ['linear'], ['zoom'],
+                14, 0,
+                14.6, ['coalesce', ['get', 'render_height'], 14]
+              ],
+              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+              'fill-extrusion-opacity': isDark ? 0.72 : 0.78
+            }
+          }, beforeSymbol);
+        } catch (e) {}
+      }
+
+      // 2. Alternative routes
       if (!map.getSource('alt-routes')) {
         map.addSource('alt-routes', {
           type: 'geojson',
@@ -609,6 +745,7 @@
         }, beforeSymbol);
       }
 
+      // 3. Proposed faster bypass route
       if (!map.getSource('proposed-route')) {
         map.addSource('proposed-route', {
           type: 'geojson',
@@ -630,6 +767,7 @@
         }, beforeSymbol);
       }
 
+      // 4. Active selected route
       if (!map.getSource('route')) {
         map.addSource('route', {
           type: 'geojson',
@@ -650,6 +788,53 @@
           paint: { 'line-color': '#38bdf8', 'line-width': 6.5, 'line-opacity': 0.96 }
         }, beforeSymbol);
       }
+
+      // 5. Famous 3D Landmarks, Stations & Iconic Buildings
+      if (!map.getSource('3d-landmarks')) {
+        map.addSource('3d-landmarks', {
+          type: 'geojson',
+          data: LANDMARKS_DATA.polygons
+        });
+        map.addLayer({
+          id: '3d-landmarks-extrusion',
+          type: 'fill-extrusion',
+          source: '3d-landmarks',
+          minzoom: 11.5,
+          paint: {
+            'fill-extrusion-color': ['get', 'color'],
+            'fill-extrusion-height': ['get', 'height'],
+            'fill-extrusion-base': ['get', 'base'],
+            'fill-extrusion-opacity': 0.92
+          }
+        }, beforeSymbol);
+      }
+
+      // 6. Floating Labels for Famous 3D Landmarks
+      if (!map.getSource('3d-landmark-points')) {
+        map.addSource('3d-landmark-points', {
+          type: 'geojson',
+          data: LANDMARKS_DATA.labels
+        });
+        map.addLayer({
+          id: '3d-landmark-labels',
+          type: 'symbol',
+          source: '3d-landmark-points',
+          minzoom: 11.5,
+          layout: {
+            'text-field': ['get', 'label'],
+            'text-size': 12.5,
+            'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+            'text-offset': [0, -1.2],
+            'text-anchor': 'bottom',
+            'text-allow-overlap': false
+          },
+          paint: {
+            'text-color': isDark ? '#f8fafc' : '#0f172a',
+            'text-halo-color': isDark ? 'rgba(15, 23, 42, 0.9)' : 'rgba(255, 255, 255, 0.95)',
+            'text-halo-width': 2
+          }
+        });
+      }
     }
 
     function addTrafficLayer() {
@@ -664,7 +849,9 @@
         ],
         tileSize: 256
       });
-      const beforeId = map.getLayer('alt-routes-casing') ? 'alt-routes-casing' : getFirstSymbolLayerId();
+      const beforeId = map.getLayer('3d-buildings')
+        ? '3d-buildings'
+        : (map.getLayer('alt-routes-casing') ? 'alt-routes-casing' : getFirstSymbolLayerId());
       map.addLayer({
         id: 'tomtom-traffic',
         type: 'raster',
@@ -692,7 +879,7 @@
             const el = document.createElement('div');
             el.className = 'gps-puck';
             userMarker = new maplibregl.Marker({ element: el }).setLngLat(userPos).addTo(map);
-            map.flyTo({ center: userPos, zoom: 15.5 });
+            map.flyTo({ center: userPos, zoom: 15.2, pitch: is3D ? 50 : 0 });
           } else {
             userMarker.setLngLat(userPos);
           }
@@ -722,7 +909,7 @@
       );
     }
 
-    // --- UPGRADED Dual-Engine Search: TomTom Fuzzy Search (Full Address + POI) + Normalized Nominatim ---
+    // --- Dual-Engine Search: TomTom Fuzzy Search (Full Address + POI) + Normalized Nominatim ---
     let searchTimer = null;
     let searchAbortCtrl = null;
     const searchForm = document.getElementById('search-form');
@@ -1406,13 +1593,11 @@
 
     function endNavigation() {
       isNavigating = false;
-      is3D = false;
       offRouteCount = 0;
       clearInterval(etaClockTimer);
       clearInterval(trafficMonitorTimer);
       clearInterval(proposalTimer);
       document.getElementById('faster-route-banner').classList.remove('active');
-      document.getElementById('btn-3d').classList.remove('on');
       document.getElementById('search-bar-wrap').style.display = 'block';
       document.getElementById('nav-banner').classList.remove('active');
       document.getElementById('speed-badge').classList.remove('active');
@@ -1424,7 +1609,7 @@
       allRoutes = [];
       proposedRoute = null;
       renderRoutesOnMap();
-      map.easeTo({ pitch: 0, bearing: 0, zoom: 15 });
+      map.easeTo({ pitch: is3D ? 48 : 0, bearing: 0, zoom: 15 });
       if (wakeLock) { wakeLock.release().catch(()=>{}); wakeLock = null; }
     }
 
@@ -1439,13 +1624,14 @@
     document.getElementById('btn-locate').onclick = () => {
       if (!userPos) { showToast('正在取得 GPS 定位...'); return; }
       followUser = true;
-      map.flyTo({ center: userPos, zoom: isNavigating ? 17.2 : 16, pitch: is3D ? 58 : 0 });
+      map.flyTo({ center: userPos, zoom: isNavigating ? 17.2 : 16, pitch: is3D ? 55 : 0 });
     };
 
     document.getElementById('btn-3d').onclick = () => {
       is3D = !is3D;
       document.getElementById('btn-3d').classList.toggle('on', is3D);
-      map.easeTo({ pitch: is3D ? 58 : 0 });
+      map.easeTo({ pitch: is3D ? 55 : 0 });
+      showToast(is3D ? '已開啟 3D 建築與地標視角' : '已切換為 2D 平面視角');
     };
 
     document.getElementById('btn-voice').onclick = () => {
