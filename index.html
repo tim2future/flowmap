@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="FlowMap" />
   <meta name="theme-color" content="#0f172a" />
-  <title>FlowMap Live v3 — 即時路況動態導航</title>
+  <title>FlowMap Live v3.1 — 即時路況動態導航</title>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <style>
@@ -116,24 +116,29 @@
       z-index: 25;
     }
     .search-box {
-      display: flex; align-items: center; gap: 10px;
-      padding: 10px 14px;
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 12px;
       border-radius: 18px;
     }
     .search-box input {
       flex: 1; border: none; outline: none; background: transparent;
-      font-size: 16px; color: var(--text-primary);
+      font-size: 16px; color: var(--text-primary); min-width: 0;
     }
-    .search-box input::placeholder { color: var(--text-secondary); }
+    .search-box input::placeholder { color: var(--text-secondary); font-size: 14px; }
     .icon-btn-sm {
       border: none; background: transparent; color: var(--text-secondary);
-      font-size: 18px; padding: 4px 6px; cursor: pointer;
+      font-size: 17px; padding: 4px 6px; cursor: pointer; flex-shrink: 0;
+    }
+    .search-go-btn {
+      border: none; border-radius: 12px; padding: 6px 12px;
+      background: var(--accent); color: #fff;
+      font-size: 13px; font-weight: 700; cursor: pointer; flex-shrink: 0;
     }
     #search-results {
       margin-top: 8px;
       border-radius: 18px;
       overflow: hidden;
-      max-height: 46vh;
+      max-height: 48vh;
       overflow-y: auto;
       display: none;
     }
@@ -141,8 +146,19 @@
       padding: 12px 14px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.2);
       cursor: pointer;
+      display: flex; align-items: flex-start; gap: 10px;
     }
     .result-item:last-child { border-bottom: none; }
+    .result-badge {
+      font-size: 11px; font-weight: 700;
+      padding: 2px 6px; border-radius: 6px;
+      background: rgba(0, 122, 255, 0.14); color: var(--accent);
+      flex-shrink: 0; margin-top: 2px;
+    }
+    .result-badge.addr {
+      background: rgba(22, 163, 74, 0.14); color: var(--accent-green);
+    }
+    .result-body { flex: 1; min-width: 0; }
     .result-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
     .result-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
 
@@ -346,11 +362,12 @@
 
   <!-- Search Bar -->
   <div id="search-bar-wrap">
-    <div class="search-box glass">
+    <form class="search-box glass" id="search-form" action="javascript:void(0);">
       <span>🔍</span>
-      <input id="search-input" type="text" placeholder="搜尋目的地（例如：台北101、台中高鐵站）" autocomplete="off" />
-      <button class="icon-btn-sm" id="clear-search" style="display:none;">✕</button>
-    </div>
+      <input id="search-input" type="search" placeholder="輸入地址或地標（如：台灣大道三段99號）" autocomplete="off" enterkeyhint="search" />
+      <button type="button" class="icon-btn-sm" id="clear-search" style="display:none;">✕</button>
+      <button type="submit" class="search-go-btn" id="btn-search-go">搜尋</button>
+    </form>
     <div id="search-results" class="glass"></div>
   </div>
 
@@ -409,16 +426,16 @@
   <!-- TomTom API Key Modal -->
   <div id="key-modal">
     <div class="modal-card glass">
-      <h3>開啟免費即時路況與動態改道</h3>
+      <h3>開啟免費即時路況與地址搜尋</h3>
       <p>
-        前往 <b>my.tomtom.com</b> 複製您的 API Key 貼在下方，即可啟用綠／橘／紅即時路況圖層、<b>即時路況預計抵達時間</b>與<b>塞車自動改道</b>功能。
+        前往 <b>my.tomtom.com</b> 複製您的 API Key 貼在下方，即可啟用<b>精準門牌地址搜尋</b>、即時路況圖層、動態 ETA 與塞車自動改道。
       </p>
       <input id="tomtom-key-input" type="text" placeholder="貼上 TomTom API Key" />
       <div class="btn-row" style="margin-top:0;">
         <button class="btn-ghost" id="btn-close-key">關閉</button>
         <button class="btn-primary" id="btn-save-key">儲存並啟用</button>
       </div>
-      <div class="ver-tag">FlowMap Live v3.0（即時 ETA・塞車動態改道・繁中底圖）</div>
+      <div class="ver-tag">FlowMap Live v3.1（精準地址搜尋・即時 ETA・塞車改道）</div>
     </div>
   </div>
 
@@ -434,11 +451,11 @@
     let destName = '';
     let destMarker = null;
 
-    // Multi-route state (Unified RouteObject format)
+    // Multi-route state
     let allRoutes = [];
     let selectedRouteIdx = 0;
     let currentRoute = null;
-    let routeCumDist = []; // Cumulative distance along currentRoute.geometry.coordinates
+    let routeCumDist = [];
     let routeSteps = [];
     let currentStepIdx = 0;
 
@@ -446,7 +463,6 @@
     let remainingMeters = 0;
     let remainingSeconds = 0;
     let currentTrafficDelay = 0;
-    let lastLiveTrafficSync = 0;
     let etaClockTimer = null;
     let trafficMonitorTimer = null;
 
@@ -572,7 +588,6 @@
     function setupLayers() {
       const beforeSymbol = getFirstSymbolLayerId();
 
-      // Alternative routes
       if (!map.getSource('alt-routes')) {
         map.addSource('alt-routes', {
           type: 'geojson',
@@ -594,7 +609,6 @@
         }, beforeSymbol);
       }
 
-      // Proposed faster bypass route (bright green highlight)
       if (!map.getSource('proposed-route')) {
         map.addSource('proposed-route', {
           type: 'geojson',
@@ -616,7 +630,6 @@
         }, beforeSymbol);
       }
 
-      // Active selected route
       if (!map.getSource('route')) {
         map.addSource('route', {
           type: 'geojson',
@@ -709,8 +722,10 @@
       );
     }
 
-    // --- Search via OpenStreetMap Nominatim ---
+    // --- UPGRADED Dual-Engine Search: TomTom Fuzzy Search (Full Address + POI) + Normalized Nominatim ---
     let searchTimer = null;
+    let searchAbortCtrl = null;
+    const searchForm = document.getElementById('search-form');
     const searchInput = document.getElementById('search-input');
     const searchResults = document.getElementById('search-results');
     const clearSearchBtn = document.getElementById('clear-search');
@@ -723,7 +738,17 @@
         searchResults.style.display = 'none';
         return;
       }
-      searchTimer = setTimeout(() => runSearch(q), 450);
+      searchTimer = setTimeout(() => runSearch(q), 380);
+    });
+
+    searchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearTimeout(searchTimer);
+      const q = searchInput.value.trim();
+      if (q) {
+        searchInput.blur();
+        runSearch(q);
+      }
     });
 
     clearSearchBtn.addEventListener('click', () => {
@@ -732,35 +757,116 @@
       searchResults.style.display = 'none';
     });
 
-    async function runSearch(q) {
-      try {
-        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=zh-TW&q=${encodeURIComponent(q)}`;
-        const res = await fetch(url);
+    function normalizeTaiwanAddress(q) {
+      return q
+        .replace(/臺/g, '台')
+        .replace(/([縣市區鄉鎮村里])/g, '$1 ')
+        .replace(/([路街大道][一二三四五六七八九十\d]*段?)/g, '$1 ')
+        .replace(/(\d+巷|\d+弄)/g, '$1 ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    async function searchWithTomTom(q, signal) {
+      if (!tomtomKey) return [];
+      const bias = userPos ? `&lat=${userPos[1]}&lon=${userPos[0]}` : '';
+      const url = `https://api.tomtom.com/search/2/search/${encodeURIComponent(q)}.json?key=${encodeURIComponent(tomtomKey)}&language=zh-TW&countrySet=TW&limit=6&typeahead=true${bias}`;
+      const res = await fetch(url, { signal });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.results || []).map(item => {
+        const isPOI = item.type === 'POI';
+        const title = isPOI && item.poi?.name
+          ? item.poi.name
+          : (item.address?.freeformAddress || item.address?.streetNameAndNumber || q);
+        const sub = isPOI
+          ? (item.address?.freeformAddress || '')
+          : [item.address?.countrySecondarySubdivision, item.address?.municipalitySubdivision, item.address?.municipality].filter(Boolean).join(' · ');
+        return {
+          title,
+          sub: sub || '台灣地址',
+          isAddress: !isPOI,
+          lng: item.position.lon,
+          lat: item.position.lat
+        };
+      });
+    }
+
+    async function searchWithNominatim(q, signal) {
+      const queries = [q];
+      const norm = normalizeTaiwanAddress(q);
+      if (norm !== q) queries.push(norm);
+
+      for (const queryStr of queries) {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=tw&addressdetails=1&accept-language=zh-TW&q=${encodeURIComponent(queryStr)}`;
+        const res = await fetch(url, { signal });
+        if (!res.ok) continue;
         const data = await res.json();
+        if (data && data.length) {
+          return data.map(item => {
+            const parts = item.display_name.split(',');
+            const isAddr = item.class === 'place' || item.class === 'highway' || item.class === 'building';
+            return {
+              title: parts[0],
+              sub: parts.slice(1, 4).join(' · '),
+              isAddress: isAddr,
+              lng: parseFloat(item.lon),
+              lat: parseFloat(item.lat)
+            };
+          });
+        }
+      }
+      return [];
+    }
+
+    async function runSearch(q) {
+      if (searchAbortCtrl) searchAbortCtrl.abort();
+      searchAbortCtrl = new AbortController();
+      const signal = searchAbortCtrl.signal;
+
+      searchResults.innerHTML = '<div class="result-item"><div class="result-sub">搜尋中...</div></div>';
+      searchResults.style.display = 'block';
+
+      try {
+        let items = [];
+        if (tomtomKey) {
+          items = await searchWithTomTom(q, signal);
+        }
+        if (!items.length) {
+          items = await searchWithNominatim(q, signal);
+        }
+
         searchResults.innerHTML = '';
-        if (!data.length) {
-          searchResults.innerHTML = '<div class="result-item"><div class="result-sub">找不到相關地點</div></div>';
+        if (!items.length) {
+          searchResults.innerHTML = '<div class="result-item"><div class="result-sub">找不到相關地址或地點，請試著加上縣市名稱（例如：台中市西屯區...）</div></div>';
           searchResults.style.display = 'block';
           return;
         }
-        data.forEach(item => {
+
+        items.forEach(item => {
           const div = document.createElement('div');
           div.className = 'result-item';
-          const parts = item.display_name.split(',');
+          const badgeClass = item.isAddress ? 'result-badge addr' : 'result-badge';
+          const badgeText = item.isAddress ? '地址' : '地標';
           div.innerHTML = `
-            <div class="result-title">${parts[0]}</div>
-            <div class="result-sub">${parts.slice(1, 4).join(' · ')}</div>
+            <span class="${badgeClass}">${badgeText}</span>
+            <div class="result-body">
+              <div class="result-title">${item.title}</div>
+              <div class="result-sub">${item.sub}</div>
+            </div>
           `;
           div.onclick = () => {
             searchResults.style.display = 'none';
             searchInput.blur();
-            setDestination([parseFloat(item.lon), parseFloat(item.lat)], parts[0]);
+            setDestination([item.lng, item.lat], item.title);
           };
           searchResults.appendChild(div);
         });
         searchResults.style.display = 'block';
       } catch (e) {
-        showToast('搜尋失敗，請檢查網路連線');
+        if (e.name !== 'AbortError') {
+          showToast('搜尋失敗，請檢查網路連線');
+        }
       }
     }
 
@@ -792,7 +898,6 @@
     }
 
     async function fetchRoutes(startLngLat, endLngLat, maxAlts = 2) {
-      // 1. Try TomTom Live Traffic Routing first if API key is present
       if (tomtomKey) {
         try {
           const locStr = `${startLngLat[1]},${startLngLat[0]}:${endLngLat[1]},${endLngLat[0]}`;
@@ -812,7 +917,6 @@
                     text: ins.message || (ins.street ? `行駛 ${ins.street}` : '繼續直行'),
                     street: ins.street || ''
                   }));
-                // Extract main street name for summary
                 const streets = [...new Set(rawInst.map(i => i.street).filter(Boolean))];
                 return {
                   engine: 'tomtom',
@@ -826,12 +930,9 @@
               }).sort((a, b) => a.duration - b.duration);
             }
           }
-        } catch (e) {
-          // Fall through to OSRM
-        }
+        } catch (e) {}
       }
 
-      // 2. Fallback: Free OSRM
       const altParam = maxAlts > 0 ? `&alternatives=${maxAlts + 1}` : '';
       const url = `https://router.project-osrm.org/route/v1/driving/${startLngLat[0]},${startLngLat[1]};${endLngLat[0]},${endLngLat[1]}?overview=full&geometries=geojson&steps=true${altParam}`;
       const res = await fetch(url);
@@ -974,7 +1075,7 @@
     }
 
     function projectUserOntoRoute(pos, coords) {
-      if (!coords || coords.length < 2) return { distOff: 0, remainingDist: 0 };
+      if (!coords || coords.length < 2) return { distOff: 0, remainingDist: 0, ratioRemaining: 1 };
       const cosLat = Math.cos(pos[1] * Math.PI / 180);
       const kx = 111320 * cosLat;
       const ky = 110540;
@@ -1011,7 +1112,6 @@
       if (!isNavigating || !userPos || !currentRoute) return;
       const proj = projectUserOntoRoute(userPos, currentRoute.geometry.coordinates);
       remainingMeters = proj.remainingDist;
-      // Smoothly scale remaining time by remaining distance ratio between live traffic API syncs
       remainingSeconds = Math.max(30, currentRoute.duration * proj.ratioRemaining);
       renderETADisplay(remainingSeconds, remainingMeters, currentTrafficDelay);
     }
@@ -1057,7 +1157,6 @@
       const coordsA = routeA.geometry.coordinates;
       const coordsB = routeB.geometry.coordinates;
       if (!coordsA.length || !coordsB.length) return false;
-      // Sample 5 points along routeB and check max distance to routeA
       let maxDiff = 0;
       for (let k = 1; k <= 5; k++) {
         const idx = Math.min(coordsB.length - 1, Math.floor((coordsB.length * k) / 6));
@@ -1069,7 +1168,7 @@
         }
         if (minD > maxDiff) maxDiff = minD;
       }
-      return maxDiff > 180; // More than 180m divergence = genuinely different road
+      return maxDiff > 180;
     }
 
     async function checkLiveTrafficAndFasterRoute(manual = false) {
@@ -1081,34 +1180,26 @@
       if (manual) showToast('正在掃描即時路況與替代道路...');
 
       try {
-        // Query TomTom live traffic from current userPos to destPos
         const liveRoutes = await fetchRoutes(userPos, destPos, 1);
         if (!liveRoutes.length) return;
 
-        lastLiveTrafficSync = Date.now();
         const bestLiveRoute = liveRoutes[0];
         const nowTime = new Date();
         const timeStr = `${String(nowTime.getHours()).padStart(2,'0')}:${String(nowTime.getMinutes()).padStart(2,'0')}`;
         document.getElementById('live-status-text').textContent = `即時路況已更新 (${timeStr})`;
 
-        // Check if the best live-traffic route is a DIFFERENT road than our current route
         const isDifferentRoad = routesDivergeSignificantly(currentRoute, bestLiveRoute);
-
-        // Estimate time saved compared to current route's remaining time
         const timeSavedSec = remainingSeconds - bestLiveRoute.duration;
         const timeSavedMin = Math.round(timeSavedSec / 60);
 
         if (isDifferentRoad && timeSavedSec >= 120 && (manual || Date.now() > dismissedUntil)) {
-          // Propose switching to the faster bypass route!
           proposeFasterRoute(bestLiveRoute, timeSavedMin);
           return;
         }
 
-        // Otherwise, we are already on the fastest route: silently refresh our live ETA & traffic delay!
         currentTrafficDelay = bestLiveRoute.trafficDelay || 0;
         remainingSeconds = bestLiveRoute.duration;
         remainingMeters = bestLiveRoute.distance;
-        // Update currentRoute baseline so GPS scaling stays calibrated with live traffic
         currentRoute.duration = bestLiveRoute.duration;
         currentRoute.trafficDelay = bestLiveRoute.trafficDelay;
         currentRoute.distance = bestLiveRoute.distance;
@@ -1133,7 +1224,6 @@
       proposedRoute = newRoute;
       proposalCountdown = 10;
 
-      // Draw proposed faster route in bright green on map
       if (map.getSource('proposed-route')) {
         map.getSource('proposed-route').setData(newRoute.geometry);
       }
@@ -1181,7 +1271,7 @@
         map.getSource('proposed-route').setData({ type: 'FeatureCollection', features: [] });
       }
       proposedRoute = null;
-      dismissedUntil = Date.now() + 180000; // Don't bother again for 3 minutes
+      dismissedUntil = Date.now() + 180000;
       showToast('已維持原本路線');
     }
 
@@ -1301,13 +1391,11 @@
       updateNavigationProgress();
       speak(`開始導航，前往${destName}`);
 
-      // Refresh arrival clock every 15s (even when stopped at traffic lights)
       clearInterval(etaClockTimer);
       etaClockTimer = setInterval(() => {
         if (isNavigating) renderETADisplay(remainingSeconds, remainingMeters, currentTrafficDelay);
       }, 15000);
 
-      // Check live traffic & faster alternative routes every 45s
       clearInterval(trafficMonitorTimer);
       if (tomtomKey) {
         trafficMonitorTimer = setInterval(() => {
@@ -1394,7 +1482,7 @@
       document.getElementById('key-modal').classList.remove('active');
       if (tomtomKey) {
         addTrafficLayer();
-        showToast('即時路況與動態改道已啟用！');
+        showToast('即時路況與地址搜尋已啟用！');
       } else {
         if (map.getLayer('tomtom-traffic')) map.removeLayer('tomtom-traffic');
         document.getElementById('traffic-legend').classList.remove('active');
